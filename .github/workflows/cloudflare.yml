@@ -1,0 +1,42 @@
+name: Deploy Cloudflare Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-main
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Stage only the public site
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp -R index.html app.js style.css LICENSE.txt assets preview "$RUNNER_TEMP/site/"
+          test -s "$RUNNER_TEMP/site/preview/index.html"
+      # Enable after setting a Pages-scoped secret for Direct Upload.
+      # Leave the account variable unset for Cloudflare's native Git integration.
+      - name: Install Wrangler
+        if: vars.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund wrangler@4.177.0
+      - name: Publish tapfold-key
+        if: vars.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/site" \
+            --project-name tapfold-key --branch main --commit-hash "$GITHUB_SHA"
